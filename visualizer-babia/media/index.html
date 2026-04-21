@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>BabiaXR Project Compare</title>
+
+  <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+  <script src="https://babiaxr.gitlab.io/aframe-babia-components/dist/aframe-babia-components.min.js"></script>
+
+  <style>
+    body { margin: 0; overflow: hidden; background: #111; }
+
+    #controls {
+      position: absolute;
+      top: 10px; left: 10px;
+      z-index: 10;
+      color: #fff;
+      background: rgba(0,0,0,0.60);
+      padding: 10px;
+      border-radius: 10px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      min-width: 260px;
+      user-select: none;
+    }
+
+    #controls .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
+    #controls input[type="range"] { width: 100%; }
+
+    /* Tooltip nuestro (solo nombre de archivo) */
+    #fileLabel {
+      position: absolute;
+      left: 10px;
+      top: 86px;
+      z-index: 11;
+      background: rgba(30, 30, 30, 0.55);
+      color: rgba(235, 235, 235, 0.92);
+      padding: 6px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-size: 12.5px;
+      line-height: 1.25;
+      min-width: 260px;
+      display: none;
+      pointer-events: none;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #fileLabel strong { color: rgba(235,235,235,0.72); font-weight: 600; }
+  </style>
+</head>
+
+<body>
+  <div id="controls">
+    <div class="row">
+      <div><strong>Tiempo:</strong> <span id="timeLabel">step-1</span></div>
+    </div>
+    <input type="range" id="timeSlider" min="1" max="5" value="1" />
+  </div>
+
+  <div id="fileLabel">
+    <strong>Archivo:</strong> <span id="fileLabelText"></span>
+  </div>
+
+  <a-scene id="scene" background="color: #111">
+    <a-entity id="rig"
+      position="0 8 18"
+      wasd-controls="acceleration: 60; fly: true"
+      look-controls>
+      <a-camera id="cam" mouse-wheel-zoom="min: 20; max: 95; speed: 0.05">
+        <!-- Cursor para hover con ratón -->
+        <a-cursor
+          raycaster="objects: .hoverable"
+          cursor="rayOrigin: mouse; fuse: false">
+        </a-cursor>
+      </a-camera>
+    </a-entity>
+
+    <a-light type="ambient" intensity="0.8"></a-light>
+    <a-light type="directional" position="10 20 10"></a-light>
+
+    <!-- Ciudades lado a lado -->
+    <a-entity id="cityA" position="-8 0 0"></a-entity>
+    <a-entity id="cityB" position="8 0 0"></a-entity>
+  </a-scene>
+
+  <script>
+    // Zoom con rueda (FOV)
+    AFRAME.registerComponent('mouse-wheel-zoom', {
+      schema: { min: { default: 20 }, max: { default: 100 }, speed: { default: 0.05 } },
+      init() {
+        this.onWheel = (e) => {
+          const cam = this.el.getObject3D('camera');
+          if (!cam) return;
+          cam.fov += e.deltaY * this.data.speed;
+          cam.fov = Math.min(this.data.max, Math.max(this.data.min, cam.fov));
+          cam.updateProjectionMatrix();
+          e.preventDefault();
+        };
+        window.addEventListener('wheel', this.onWheel, { passive: false });
+      },
+      remove() {
+        window.removeEventListener('wheel', this.onWheel);
+      }
+    });
+
+    // -----------------------------
+    // Estado
+    // -----------------------------
+    let dataA = [];
+    let dataB = [];
+    let meta = { steps: 5 };
+
+    const sliderEl = document.getElementById("timeSlider");
+    const timeLabelEl = document.getElementById("timeLabel");
+
+    // -----------------------------
+    // Tooltip (nuestro)
+    // -----------------------------
+    function showFileLabel(text) {
+      const box = document.getElementById("fileLabel");
+      const t = document.getElementById("fileLabelText");
+      t.textContent = text;
+      box.style.display = "block";
+    }
+    function hideFileLabel() {
+      document.getElementById("fileLabel").style.display = "none";
+    }
+
+    // -----------------------------
+    // Hacer los boats hoverables y desactivar clicks
+    // (IMPORTANTE: quitada TODA la parte de eliminar tooltip blanco de Babia)
+    // -----------------------------
+    function makeBoatsInteractive(innerEntity, filteredData) {
+      const nodes = Array.from(innerEntity.querySelectorAll("[geometry], a-box"));
+      const n = Math.min(nodes.length, filteredData.length);
+
+      const blockClick = (evt) => {
+        evt.preventDefault?.();
+        evt.stopPropagation?.();
+        evt.stopImmediatePropagation?.();
+        return false;
+      };
+
+      for (let i = 0; i < n; i++) {
+        const el = nodes[i];
+        const item = filteredData[i];
+
+        const fileText = item.id || item.name || "archivo desconocido";
+
+        el.classList.add("hoverable");
+
+        // Nuestro tooltip (arriba izquierda) al pasar el cursor
+        el.addEventListener("mouseenter", () => showFileLabel(fileText));
+        el.addEventListener("mouseleave", () => hideFileLabel());
+
+        // No hacer nada en click
+        el.addEventListener("click", blockClick, true);
+        el.addEventListener("mousedown", blockClick, true);
+        el.addEventListener("mouseup", blockClick, true);
+      }
+
+      console.log("nodesFound=", nodes.length, "data=", filteredData.length, "interactive=", n);
+    }
+
+    // -----------------------------
+    // Render
+    // -----------------------------
+    function hardSetBoats(containerSelector, filtered) {
+      const container = document.querySelector(containerSelector);
+
+      // Hard reset para evitar caches internos
+      while (container.firstChild) container.removeChild(container.firstChild);
+
+      const inner = document.createElement("a-entity");
+      container.appendChild(inner);
+
+      inner.setAttribute("babia-boats",
+        `data: ${JSON.stringify(filtered)};
+         area: area;
+         height: height;
+         color: level;
+         minBuildingHeight: 0.2;
+         maxBuildingHeight: 10;
+         separation: 0.35;`
+      );
+
+      // Esperar a que Babia cree los elementos
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          makeBoatsInteractive(inner, filtered);
+        });
+      });
+    }
+
+    function renderStep(step) {
+      hideFileLabel();
+
+      const time = `step-${step}`;
+      const filteredA = dataA.filter(d => d.time === time);
+      const filteredB = dataB.filter(d => d.time === time);
+
+      hardSetBoats("#cityA", filteredA);
+      hardSetBoats("#cityB", filteredB);
+    }
+
+    // -----------------------------
+    // Load data
+    // -----------------------------
+    async function loadCities() {
+      const [A, B] = await Promise.all([
+        fetch("/cityA").then(r => r.json()),
+        fetch("/cityB").then(r => r.json())
+      ]);
+
+      dataA = A.data || [];
+      dataB = B.data || [];
+      meta = A.meta || { steps: 5 };
+
+      sliderEl.min = 1;
+      sliderEl.max = meta.steps || 5;
+      sliderEl.value = 1;
+      timeLabelEl.textContent = "step-1";
+
+      renderStep(1);
+    }
+
+    sliderEl.addEventListener("input", () => {
+      const step = Number(sliderEl.value);
+      timeLabelEl.textContent = `step-${step}`;
+      renderStep(step);
+    });
+
+    loadCities();
+  </script>
+</body>
+</html>

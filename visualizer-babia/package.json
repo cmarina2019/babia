@@ -1,0 +1,34 @@
+{
+  "name": "babia-xr-visualizer",
+  "displayName": "Software City Visualizer",
+  "version": "0.0.1",
+  "main": "./out/extension.js",
+
+  "engines": {
+    "vscode": "^1.60.0"
+  },
+
+  "activationEvents": [
+    "onCommand:babia-xr-visualizer.compareProjects"
+  ],
+
+  "contributes": {
+  "commands": [
+    {
+      "command": "babia-xr-visualizer.compareProjects",
+      "title": "Compare Projects (City)"
+    }
+  ]
+},
+
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+
+  "devDependencies": {
+    "@types/vscode": "^1.60.0",
+    "@types/node": "^16.0.0",
+    "typescript": "^4.3.0"
+  }
+}
